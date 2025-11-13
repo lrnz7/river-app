@@ -1,339 +1,132 @@
-/* Reset CSS dasar untuk konsistensi di berbagai browser */
-* {
-  box-sizing: border-box; /* Model box-sizing yang lebih intuitif */
-  margin: 0;
-  padding: 0;
-}
+/* ============================
+   style.css — RiverApp (updated)
+   ============================ */
 
-html, body {
-  height: 100%; /* Pastikan html dan body mengisi seluruh tinggi viewport */
-  width: 100%; /* Pastikan html dan body mengisi seluruh lebar viewport */
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; /* Font yang bersih dan mudah dibaca */
-  overflow: hidden; /* Sembunyikan scrollbar global */
-}
-
-#map {
-  height: 100%; /* Peta mengisi seluruh tinggi parent (body) */
-  width: 100%; /* Peta mengisi seluruh lebar parent (body) */
-  position: absolute; /* Posisi absolut untuk menutupi seluruh area */
-  top: 0;
-  left: 0;
-  z-index: 1; /* Pastikan peta di lapisan bawah kontrol UI */
-  transition: margin-right 0.3s ease-out; /* Animasi untuk margin saat sidebar terbuka */
-}
-
-/* Kontainer utama untuk semua kontrol UI di pojok kiri atas */
-.controls-container {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 10; /* Pastikan kontrol di atas peta */
-  display: flex; /* Menggunakan flexbox untuk layout vertikal */
-  flex-direction: column; /* Kontrol ditumpuk vertikal */
-  gap: 10px; /* Jarak antar elemen kontrol */
-  background-color: rgba(255, 255, 255, 0.9); /* Latar belakang semi-transparan */
-  padding: 15px;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Bayangan lembut */
-}
-
-/* Kontainer pencarian */
-.search-container {
-  display: flex; /* Input dan tombol sejajar */
-  gap: 5px; /* Jarak antara input dan tombol */
-  position: relative; /* Untuk positioning autocomplete results */
-}
-
-.search-container input[type="text"] {
-  padding: 10px 15px;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  font-size: 1em;
-  flex-grow: 1; /* Input mengisi ruang yang tersedia */
-  width: 250px; /* Lebar default input */
-}
-
-.search-container button {
-  padding: 10px 15px;
-  background-color: #007bff; /* Warna biru khas */
-  color: white;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 1em;
-  transition: background-color 0.2s ease; /* Animasi hover */
-}
-
-.search-container button:hover {
-  background-color: #0056b3; /* Warna biru lebih gelap saat hover */
-}
-
-/* Hasil autocomplete */
-.autocomplete-results {
-  position: absolute;
-  top: 100%; /* Muncul di bawah input */
-  left: 0;
-  right: 0;
-  background-color: white;
-  border: 1px solid #ddd;
-  border-top: none;
-  border-radius: 0 0 5px 5px;
-  max-height: 200px; /* Batasi tinggi, aktifkan scroll */
-  overflow-y: auto;
-  z-index: 11; /* Pastikan di atas elemen lain */
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-
-.autocomplete-results div {
-  padding: 10px 15px;
-  cursor: pointer;
-  border-bottom: 1px solid #eee;
-}
-
-.autocomplete-results div:last-child {
-  border-bottom: none;
-}
-
-.autocomplete-results div:hover {
-  background-color: #f0f0f0;
-}
-
-/* Kontainer filter dropdown */
-.filter-container select {
-  padding: 10px 15px;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  font-size: 1em;
-  background-color: white;
-  cursor: pointer;
-  width: 100%; /* Lebar penuh dalam kontainer */
-}
-
-/* Indikator filter aktif */
-.filter-indicator {
-  padding: 8px 12px;
-  background-color: #e9ecef; /* Warna latar belakang netral */
-  border-radius: 5px;
-  font-size: 0.9em;
-  color: #333;
-  text-align: center;
-  display: none; /* Sembunyikan secara default */
-}
-
-.filter-indicator.active {
-  display: block; /* Tampilkan saat aktif */
-  background-color: #d1ecf1; /* Warna latar belakang untuk indikator aktif */
-  color: #0c5460; /* Warna teks untuk indikator aktif */
-  border: 1px solid #bee5eb;
-}
-
-/* Loading Spinner */
-.loading-spinner {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%); /* Pusatkan spinner */
-  background-color: rgba(0, 0, 0, 0.7); /* Latar belakang gelap transparan */
-  color: white;
-  padding: 20px 30px;
-  border-radius: 10px;
-  text-align: center;
-  z-index: 20; /* Pastikan di atas semua elemen lain */
-  display: flex; /* Menggunakan flexbox untuk menata spinner dan teks */
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.loading-spinner .spinner {
-  border: 4px solid rgba(255, 255, 255, 0.3);
-  border-top: 4px solid #fff;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  animation: spin 1s linear infinite; /* Animasi berputar */
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-/* Kelas untuk menyembunyikan elemen secara visual */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Layer Control Panel Styles */
-.layer-control-panel {
-  background-color: rgba(255, 255, 255, 0.9);
-  padding: 15px;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.layer-control-panel h4 {
-  margin: 0 0 5px 0;
-  color: #333;
-  font-size: 1.1em;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 8px;
-}
-
-.layer-control-panel .control-button {
-  padding: 8px 12px;
-  background-color: #6c757d; /* Warna abu-abu netral */
-  color: white;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 0.9em;
-  transition: background-color 0.2s ease;
-  text-align: center;
-}
-
-.layer-control-panel .control-button:hover {
-  background-color: #5a6268;
-}
-
-.layer-control-panel .layer-toggle-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.layer-control-panel .layer-toggle-group label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.9em;
-  color: #333;
-  cursor: pointer;
-}
-
-.layer-control-panel .layer-toggle-group input[type="checkbox"] {
-  /* Default checkbox styling */
-  transform: scale(1.2); /* Sedikit membesar */
-  cursor: pointer;
-}
-
-
-/* Sidebar styles */
-.river-sidebar {
-  position: fixed;
-  top: 0;
-  right: -350px;
-  width: 330px;
-  height: 100%;
-  background-color: white;
-  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.2);
-  z-index: 1000;
-  transition: right 0.3s ease-out;
-  padding: 20px;
-  overflow-y: auto;
-  pointer-events: none;
-}
-
-.river-sidebar.open {
-  right: 0;
-  pointer-events: auto;
-}
-
-.sidebar-close-btn {
-  position: absolute;
-  top: 10px;
-  right: 15px;
-  font-size: 24px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: #333;
-}
-
-.sidebar-close-btn:hover {
-  color: #dc3545;
-}
-
-.sidebar-content h3 {
-  margin-top: 0;
-  color: #007bff;
-  font-size: 1.5em;
-  border-bottom: 2px solid #eee;
-  padding-bottom: 10px;
-  margin-bottom: 15px;
-}
-
-.sidebar-content p {
-  font-size: 0.95em;
-  color: #555;
-  line-height: 1.6;
-  margin-bottom: 10px;
-}
-
-/* Optional: Menyesuaikan tampilan peta saat sidebar terbuka */
-body.sidebar-open #map {
-  margin-right: 330px;
-  transition: margin-right 0.3s ease-out;
-}
-
-/* Style untuk pop-up Leaflet (jika masih digunakan untuk info singkat) */
-.leaflet-popup-content-wrapper {
-  border-radius: 8px;
-}
-
-.leaflet-popup-content {
-  font-size: 0.9em;
-  text-align: center;
-}
-
-.leaflet-popup-content strong {
-  color: #007bff;
-}
-
-/* Style untuk highlight sungai yang dipilih */
-.highlighted-river {
-  /* Ini akan diatur di JS menggunakan setStyle() */
-}
-
-/* Style untuk batas wilayah yang dipilih */
-.selected-boundary {
-  /* Ini akan diatur di JS menggunakan setStyle() */
-}
-
-/* Style untuk tooltip batas wilayah */
-.leaflet-tooltip.boundary-tooltip {
-    background-color: rgba(0, 0, 0, 0.7);
-    color: white;
-    border-radius: 5px;
-    padding: 5px 8px;
-    font-size: 0.8em;
-    font-weight: bold;
-    white-space: nowrap;
-}
-
-.leaflet-tooltip-bottom:before {
-    border-bottom-color: rgba(0, 0, 0, 0.7);
-}
-
-.leaflet-tooltip-top:before {
-    border-top-color: rgba(0, 0, 0, 0.7);
-}
-
-.leaflet-tooltip-left:before {
-    border-left-color: rgba(0, 0, 0, 0.7);
-}
-
-.leaflet-tooltip-right:before {
-    border-right-color: rgba(0, 0, 0, 0.7);
-}
+   :root{
+    --accent: #007bff;
+    --accent-dark: #0056b3;
+    --panel-bg: #ffffff;
+    --muted: #6b7280;
+    --map-bg: #f6f7fb;
+    --admin-stroke: rgba(34,34,34,0.85);
+    --admin-stroke-soft: rgba(34,34,34,0.55);
+  }
+  
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter, "Segoe UI", Arial, sans-serif;background:var(--map-bg)}
+  #map{height:100vh;width:100%;position:relative}
+  
+  /* Top-left controls container */
+  .top-left-controls{
+    position:absolute;
+    top:12px;
+    left:12px;
+    z-index:1100;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    align-items:flex-start;
+  }
+  
+  /* Search */
+  .search-container{
+    display:flex;
+    gap:6px;
+    align-items:center;
+    background:var(--panel-bg);
+    padding:8px;
+    border-radius:8px;
+    box-shadow:0 4px 12px rgba(10,10,10,0.08);
+    border: 1px solid rgba(0,0,0,0.06);
+  }
+  .search-container input{
+    padding:6px 8px;
+    border:1px solid #ddd;
+    border-radius:6px;
+    outline:none;
+    width:190px;
+    font-size:14px;
+  }
+  .search-container button{
+    padding:6px 10px;
+    border-radius:6px;
+    border:none;
+    background:var(--accent);
+    color:#fff;
+    cursor:pointer;
+    font-weight:600;
+    font-size:14px;
+  }
+  .search-container button:hover{background:var(--accent-dark)}
+  
+  /* Toggle */
+  .toggle-container{
+    background:var(--panel-bg);
+    padding:8px 10px;
+    border-radius:8px;
+    box-shadow:0 4px 12px rgba(10,10,10,0.06);
+    border: 1px solid rgba(0,0,0,0.04);
+    font-size:14px;
+  }
+  
+  /* Detail panel (fixed right) */
+  #detail-panel{
+    position:fixed;
+    right:12px;
+    top:12px;
+    width:340px;
+    max-width:calc(100% - 40px);
+    max-height:calc(100vh - 24px);
+    background:var(--panel-bg);
+    box-shadow:0 10px 30px rgba(0,0,0,0.12);
+    border-radius:10px;
+    overflow:auto;
+    z-index:1200;
+    padding:16px;
+    transition:transform .22s ease,opacity .22s ease;
+  }
+  #detail-panel.hidden{
+    opacity:0;transform:translateX(12px) scale(.995);pointer-events:none;
+  }
+  #detail-panel .title{font-size:18px;font-weight:700;margin-bottom:8px}
+  #detail-panel .subtitle{font-size:13px;color:var(--muted);margin-bottom:10px}
+  #detail-panel p{font-size:14px;color:#222;line-height:1.5}
+  
+  /* Close button */
+  #close-panel{
+    position:absolute;right:8px;top:6px;border:none;background:transparent;font-size:20px;cursor:pointer;color:#666;
+  }
+  
+  /* Leaflet popup content */
+  .leaflet-popup-content{font-size:14px;line-height:1.45}
+  .leaflet-popup-content b{font-size:15px}
+  .leaflet-popup-content a{color:var(--accent);text-decoration:none}
+  .leaflet-popup-content a:hover{text-decoration:underline}
+  
+  /* Tooltips */
+  .river-hover-tooltip {
+    background: rgba(255,255,255,0.95);
+    color:#111;
+    border-radius:6px;
+    padding:6px 8px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.08);
+    font-weight:600;
+    font-size:13px;
+    border:1px solid rgba(0,0,0,0.06);
+  }
+  .admin-hover-tooltip {
+    background: rgba(255,255,255,0.95);
+    color:#111;
+    border-radius:6px;
+    padding:6px 8px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.08);
+    font-size:13px;
+    border:1px solid rgba(0,0,0,0.06);
+  }
+  
+  /* Responsive */
+  @media (max-width:900px){
+    #detail-panel{width:90%;right:6px;left:6px;top:auto;bottom:12px;max-height:45vh}
+    .search-container input{width:140px}
+  }
+  
