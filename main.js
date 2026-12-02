@@ -21,15 +21,19 @@ function element(tag, text) {
   return node;
 }
 
-const carto = 'https://basemaps.cartocdn.com/';
 const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const tile = '/MapServer/tile/{z}/{y}/{x}';
-const cartoCredit = '© <a href="https://carto.com/attributions">CARTO</a>';
+function grayCanvas(label, shade) {
+  const prefix = esri + 'Canvas/World_' + shade + '_Gray_';
+  return { label, urls: [prefix + 'Base' + tile, prefix + 'Reference' + tile],
+    attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ', maxNativeZoom: 16 };
+}
 const bases = {
-  light: ['Peta Bersih', carto + 'light_all/{z}/{x}/{y}.png', cartoCredit],
-  satellite: ['Satelit', esri + 'World_Imagery' + tile, 'Imagery © Esri and imagery providers'],
-  dark: ['Mode Gelap', carto + 'dark_all/{z}/{x}/{y}.png', cartoCredit],
-  backup: ['Esri Light Gray', esri + 'Canvas/World_Light_Gray_Base' + tile, 'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors']
+  light: grayCanvas('Peta Bersih', 'Light'),
+  satellite: { label: 'Satelit', urls: [esri + 'World_Imagery' + tile], attribution: 'Esri, Maxar, Earthstar Geographics' },
+  dark: grayCanvas('Mode Gelap', 'Dark'),
+  backup: { label: 'OpenStreetMap', urls: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+    attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' }
 };
 byId('bases').addEventListener('pointerenter', event => {
   if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
@@ -55,30 +59,32 @@ function announce(message) {
 }
 
 function thumbnail(button, key) {
-  const [label, url] = bases[key];
+  const { label, urls } = bases[key];
   button.replaceChildren(element('span', label));
-  const sample = { z: 10, x: 815, y: 530 };
-  const urls = [url];
-  if (key === 'light' || key === 'dark') urls.push(bases.backup[1]);
-  button.style.backgroundImage = urls.map(source => 'url("' + L.Util.template(source, sample) + '")').join(', ');
+  const sample = { z: 11, x: 1632, y: 1059 };
+  button.style.backgroundImage = urls.slice().reverse().map(source => 'url("' + L.Util.template(source, sample) + '")').join(', ');
 }
 
 function setBase(key, fallback = false) {
   if (!fallback) requestedBase = key;
   if (tiles) map.removeLayer(tiles);
-  const [label, url, attribution] = bases[key];
-  const layer = L.tileLayer(url, { attribution, maxZoom: 19, maxNativeZoom: key === 'backup' ? 16 : 19 });
-  tiles = layer;
-  layer.once('tileerror', () => {
-    if (tiles !== layer) return;
-    if (key === 'dark' || key === 'light') {
+  const { label, urls, attribution, maxNativeZoom = 19 } = bases[key];
+  const group = L.layerGroup();
+  tiles = group;
+  urls.forEach((url, index) => {
+    const layer = L.tileLayer(url, { attribution: index === 0 ? attribution : '', maxZoom: 19, maxNativeZoom, zIndex: index + 1 });
+    layer.once('tileerror', () => {
+      if (tiles !== group) return;
+      if (key === 'backup') {
+        announce('Peta dasar gagal dimuat. Pilih peta dasar lain.');
+        return;
+      }
       setBase('backup', true);
-      announce('Ubin CARTO gagal dimuat. Menggunakan Esri Light Gray.');
-    } else {
-      announce('Peta dasar gagal dimuat. Pilih peta dasar lain.');
-    }
+      announce('Ubin Esri gagal dimuat. Menggunakan OpenStreetMap.');
+    });
+    group.addLayer(layer);
   });
-  layer.addTo(map);
+  group.addTo(map);
   thumbnail(byId('base-menu'), key);
   byId('base-menu').ariaLabel = 'Ganti peta dasar · ' + label;
   for (const button of byId('tray').children) button.setAttribute('aria-pressed', button.dataset.key === requestedBase);
