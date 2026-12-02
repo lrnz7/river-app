@@ -23,11 +23,10 @@ function element(tag, text) {
 
 const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const tile = '/MapServer/tile/{z}/{y}/{x}';
-const paneFor = { admin: 'boundaryPane', rail: 'railPane', river: 'riverPane', canal: 'riverPane', node: 'nodePane', join: 'nodePane' };
-for (const [name, z] of Object.entries({ roadsPane: 250, boundaryPane: 350, railPane: 380, riverCasingPane: 400, riverPane: 410, nodePane: 450, labelsOverlayPane: 620 })) {
+const paneFor = { admin: 'boundaryPane', river: 'riverPane' };
+for (const [name, z] of Object.entries({ boundaryPane: 350, riverCasingPane: 400, riverPane: 410, labelsOverlayPane: 620 })) {
   map.createPane(name).style.zIndex = z;
 }
-map.getPane('roadsPane').style.pointerEvents = 'none';
 map.getPane('labelsOverlayPane').style.pointerEvents = 'none';
 map.getPane('riverCasingPane').style.pointerEvents = 'none';
 const riverPalettes = {
@@ -36,20 +35,11 @@ const riverPalettes = {
   dark: { stroke: '#4682b4', opacity: 0.88, casing: 'rgba(15, 23, 42, 0.5)' }
 };
 
-const roads = 'Reference/World_Transportation';
 const bases = {
-  light: { label: 'Peta Bersih', services: ['Canvas/World_Light_Gray_Base', roads, 'Canvas/World_Light_Gray_Reference'], attribution: 'Tiles © Esri and contributors' },
-  satellite: { label: 'Satelit', services: ['World_Imagery', roads, 'Reference/World_Boundaries_and_Places'], roadsOpacity: 0.92, labelOpacity: 0.72, attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
-  dark: { label: 'Mode Gelap', services: ['Canvas/World_Dark_Gray_Base', roads, 'Canvas/World_Dark_Gray_Reference'], roadsOpacity: 0.85, attribution: 'Tiles © Esri and contributors' }
+  light: { label: 'Peta Bersih', services: ['World_Street_Map'], attribution: 'Tiles © Esri and contributors' },
+  satellite: { label: 'Satelit', services: ['World_Imagery', 'Reference/World_Boundaries_and_Places'], labelOpacity: 0.75, attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
+  dark: { label: 'Mode Gelap', services: ['Canvas/World_Dark_Gray_Base', 'Canvas/World_Dark_Gray_Reference'], attribution: 'Tiles © Esri and contributors' }
 };
-byId('bases').addEventListener('pointerenter', event => {
-  if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
-    togglePanel('base-menu', 'tray', true);
-  }
-});
-byId('bases').addEventListener('pointerleave', () => {
-  if (!byId('bases').contains(document.activeElement)) togglePanel('base-menu', 'tray', false);
-});
 let ready = false;
 let requestedBase;
 let activeBase;
@@ -68,10 +58,15 @@ function announce(message) {
 
 function thumbnail(button, key) {
   const { label, services } = bases[key];
-  const image = new Image(68, 64);
-  image.alt = '';
-  image.src = L.Util.template(esri + services[0] + tile, { z: 11, x: 1632, y: 1059 });
-  button.replaceChildren(image, element('span', label));
+  button.replaceChildren(element('span', label));
+  for (const [index, service] of services.entries()) {
+    const image = new Image(68, 64);
+    image.alt = '';
+    if (key === 'light') image.className = 'tile-basemap-clean';
+    if (index) image.style.opacity = bases[key].labelOpacity ?? 1;
+    image.src = L.Util.template(esri + service + tile, { z: 11, x: 1632, y: 1059 });
+    button.insertBefore(image, button.lastChild);
+  }
 }
 
 function setBase(key) {
@@ -81,14 +76,14 @@ function setBase(key) {
   renderControls();
   requestedBase = key;
   if (tiles) map.removeLayer(tiles);
-  const { label, services, roadsOpacity = 1, labelOpacity = 1, attribution } = bases[key];
+  const { label, services, labelOpacity = 1, attribution } = bases[key];
   const group = L.layerGroup();
   tiles = group;
-  const panes = ['tilePane', 'roadsPane', 'labelsOverlayPane'];
-  const opacities = [1, roadsOpacity, labelOpacity];
+  const panes = ['tilePane', 'labelsOverlayPane'];
+  const opacities = [1, labelOpacity];
   services.forEach((service, index) => {
     const layer = L.tileLayer(esri + service + tile, {
-      pane: panes[index], opacity: opacities[index], attribution: index === 0 ? attribution : '',
+      pane: panes[index], className: key === 'light' ? 'tile-basemap-clean' : '', opacity: opacities[index], attribution: index === 0 ? attribution : '',
       maxZoom: 19, maxNativeZoom: service.startsWith('Canvas/') ? 16 : 19
     });
     layer.once('tileerror', () => {
@@ -119,29 +114,30 @@ for (const key of ['light', 'satellite', 'dark']) {
   };
   byId('tray').append(button);
 }
-byId('base-menu').onclick = event => {
-  const open = event.detail && matchMedia('(hover: hover)').matches ? true : byId('tray').hidden;
-  togglePanel('base-menu', 'tray', open);
+byId('base-menu').onclick = () => togglePanel('base-menu', 'tray', byId('tray').hidden);
+document.addEventListener('click', event => {
+  if (!event.target.closest('#bases')) togglePanel('base-menu', 'tray', false);
+}, true);
+document.querySelector('.skip').onclick = event => {
+  event.preventDefault();
+  byId('search').focus();
 };
 
 const registry = {};
 const entries = [];
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 for (const [key, label, color, weight] of [
-  ['river', 'Alur sungai', '#087f8c', 3.5], ['canal', 'Kanal', '#376599', 2],
-  ['rail', 'Rel kereta', '#9b6215', 1.7], ['node', 'Bendung & pos', '#ae3434', 3],
-  ['join', 'Pertemuan sungai', '#15624f', 3], ['admin', 'Batas wilayah', '#576766', 1.2]
+  ['river', 'Segmen sungai', '#4a89dc', 3.5],
+  ['admin', 'Batas wilayah', '#576766', 1.2]
 ]) {
-  const active = params.has('layers') ? params.get('layers').split(',').includes(key) : ['river','canal','node','join'].includes(key);
+  const active = params.has('layers') ? params.get('layers').split(',').includes(key) : true;
   const group = L.layerGroup();
   if (active) group.addTo(map);
   const chip = element('button', '');
   chip.className = 'chip';
-  const legend = element('button', '');
-  registry[key] = { key, label, color, weight, group, active, count: 0, status: 'loading', chip, legend };
-  chip.onclick = legend.onclick = () => switchLayer(key);
+  registry[key] = { key, label, color, weight, group, active, count: 0, status: 'loading', chip };
+  chip.onclick = () => switchLayer(key);
   byId('filters').append(chip);
-  byId('legend').append(legend);
 }
 
 function renderControls() {
@@ -150,16 +146,12 @@ function renderControls() {
     const count = item.status === 'loading' ? '…' : failed ? 'Gagal · Coba lagi' : number.format(item.count);
     const label = item.label + ' ' + count;
     item.chip.replaceChildren(element('span', label));
-    const symbol = element('i', '');
-    symbol.className = 'symbol ' + item.key;
-    symbol.style.setProperty('--color', vectorColor(item));
-    item.legend.replaceChildren(symbol, label);
-    for (const button of [item.chip, item.legend]) {
-      button.disabled = item.status === 'loading' || (!failed && !item.count);
-      button.setAttribute('aria-pressed', item.active && item.count > 0);
-      button.setAttribute('aria-label', label);
-    }
+    item.chip.disabled = item.status === 'loading' || (!failed && !item.count);
+    item.chip.setAttribute('aria-pressed', item.active && item.count > 0);
+    item.chip.setAttribute('aria-label', label);
   }
+  byId('legend').style.setProperty('--river', vectorColor(registry.river));
+  byId('legend').style.setProperty('--boundary', vectorColor(registry.admin));
 }
 
 function switchLayer(key) {
@@ -194,7 +186,6 @@ map.on('moveend', saveState);
 function vectorColor(item) {
   const contrast = activeBase === 'satellite' || activeBase === 'dark';
   if (item.key === 'river') return (riverPalettes[activeBase] || riverPalettes.light).stroke;
-  if (contrast && item.key === 'rail') return '#f6bb63';
   if (contrast && item.key === 'admin') return '#cbd5e1';
   return item.color;
 }
@@ -213,7 +204,7 @@ function paint(entry) {
   const item = registry[key];
   const hot = entry === preview;
   const chosen = entry === selected;
-  const color = chosen ? '#bf501c' : hot ? (activeBase === 'light' ? '#005151' : '#a5f3fc') : vectorColor(item);
+  const color = chosen ? '#d9532f' : hot ? (activeBase === 'light' ? '#005151' : '#a5f3fc') : vectorColor(item);
   const delta = chosen ? 2.5 : hot ? 1.5 : 0;
   if (entry.casing) {
     const zoom = map.getZoom();
@@ -234,11 +225,10 @@ function paint(entry) {
   }
   const weight = item.weight;
   layer.setStyle({
-    opacity: ['rail','admin'].includes(key) ? (['dark','satellite'].includes(activeBase) ? 0.92 : 0.7) : 1,
-    color: entry.point ? '#ffffff' : color, fillColor: color, fillOpacity: entry.point ? 1 : chosen ? 0.16 : hot ? 0.1 : 0.035,
-    weight: entry.point ? 2.5 : weight + delta, dashArray: key === 'rail' ? '6 4' : key === 'admin' ? '5 5' : null
+    opacity: activeBase === 'light' ? 0.7 : 0.92,
+    color: color, fillColor: color, fillOpacity: chosen ? 0.16 : hot ? 0.1 : 0.035,
+    weight: weight + delta, dashArray: '5 5'
   });
-  if (entry.point) layer.setRadius((mobile.matches ? 8 : 7) + delta);
   if (hot || chosen) layer.bringToFront();
 }
 
@@ -254,21 +244,18 @@ function setPreview(entry) {
   const old = preview;
   if (old !== entry) closeTooltip();
   preview = entry;
-  if (old && !registry[old.key].active) old.layer.remove();
   paint(old);
-  if (entry && !registry[entry.key].active) entry.layer.addTo(map);
   paint(entry);
 }
 
 const datasets = [
-  { path: byId('map').dataset.riverSource, keys: ['river','canal'], classify: p => p.waterway_type === 'canal' ? 'canal' : 'river' },
-  { path: 'data/rail_lines.geojson', keys: ['rail'], classify: () => 'rail' },
-  { path: 'data/water_nodes.geojson', keys: ['node','join'], classify: p => p.category === 'Confluence' ? 'join' : 'node' },
-  { path: 'IDN_adm_2_kabkota.json', keys: ['admin'], classify: () => 'admin' }
+  { path: byId('map').dataset.riverSource, key: 'river' },
+  { path: 'IDN_adm_2_kabkota.json', key: 'admin' }
 ];
 
 async function loadDataset(dataset) {
-  for (const key of dataset.keys) Object.assign(registry[key], { dataset, status: 'loading' });
+  const { key } = dataset;
+  Object.assign(registry[key], { dataset, status: 'loading' });
   renderControls();
   try {
     const response = await fetch(dataset.path);
@@ -276,15 +263,10 @@ async function loadDataset(dataset) {
     const data = await response.json();
     const batch = data.features.map((feature, index) => {
       const p = feature.properties;
-      const key = dataset.classify(p);
-      const point = feature.geometry.type === 'Point';
-      const layer = L.GeoJSON.geometryToLayer(feature, {
-        pane: paneFor[key], bubblingMouseEvents: false, className: key === 'river' || key === 'canal' ? 'hydro' : '',
-        pointToLayer: (_, ll) => L.circleMarker(ll, { pane: paneFor[key], className: 'water-pin', bubblingMouseEvents: false })
-      });
+      const layer = L.GeoJSON.geometryToLayer(feature, { pane: paneFor[key], bubblingMouseEvents: false });
       const id = key + '-' + (p.id ?? p.osm_id ?? p.OBJECTID ?? index);
       const name = p.name || p.NAMOBJ || registry[key].label + ' ' + (p.osm_id ?? index + 1);
-      const entry = { id, key, feature, name, point, layer };
+      const entry = { id, key, feature, name, layer };
       if (key === 'river') {
         entry.casing = L.polyline(layer.getLatLngs(), { pane: 'riverCasingPane', interactive: false });
         layer.on('add', () => entry.casing.addTo(map));
@@ -309,9 +291,9 @@ async function loadDataset(dataset) {
       registry[entry.key].count++;
       entries.push(entry);
     }
-    for (const key of dataset.keys) registry[key].status = 'loaded';
+    registry[key].status = 'loaded';
   } catch {
-    for (const key of dataset.keys) registry[key].status = 'error';
+    registry[key].status = 'error';
     announce('Lapisan gagal dimuat. Pilih Coba lagi.');
   }
   renderControls();
@@ -319,11 +301,11 @@ async function loadDataset(dataset) {
 }
 
 function camera(entry) {
-  const bounds = entry.point ? L.latLngBounds(entry.layer.getLatLng(), entry.layer.getLatLng()) : entry.layer.getBounds();
+  const bounds = entry.layer.getBounds();
   const options = {
     paddingTopLeft: mobile.matches ? [24, 116] : [416, 48],
     paddingBottomRight: mobile.matches ? [54, byId('sheet').offsetHeight + 44] : [48, 48],
-    maxZoom: entry.point ? 15 : 16, duration: 0.8, animate: !reduced.matches
+    maxZoom: 16, duration: 0.8, animate: !reduced.matches
   };
   map.stop();
   if (reduced.matches) map.fitBounds(bounds, options);
@@ -371,9 +353,9 @@ function selectEntry(entry, clicked, fly = true) {
   const coords = entry.feature.geometry.coordinates;
   let first = coords;
   while (Array.isArray(first[0])) first = first[0];
-  const ll = entry.point || !clicked ? L.latLng(first[1], first[0]) : clicked;
+  const ll = !clicked ? L.latLng(first[1], first[0]) : clicked;
   selectedCoordinate = ll.lat + ', ' + ll.lng;
-  byId('category').textContent = entry.key === 'join' ? item.label : p.category || item.label;
+  byId('category').textContent = item.label;
   byId('feature-name').textContent = entry.name;
   const facts = byId('facts');
   facts.replaceChildren();
@@ -386,22 +368,12 @@ function selectEntry(entry, clicked, fly = true) {
     areas = entries.filter(area => area.key === 'admin' && turf.booleanPointInPolygon([ll.lng,ll.lat], area.feature)).map(area => area.name);
   }
   fact('Wilayah titik', areas.join(', ') || 'Belum tersedia');
-  fact(entry.point ? 'Koordinat' : clicked ? 'Titik pilihan' : 'Titik awal geometri', selectedCoordinate);
+  fact('Titik koordinat', selectedCoordinate);
   if (Number.isFinite(p.length_km)) fact('Panjang', number.format(p.length_km) + ' km');
-  fact('Sungai terkait', p.related_river);
-  fact('Fungsi', p.hydrologic_role);
-  fact('Jenis rel', p.service);
-  if (typeof p.source === 'string' && /^https?:\/\//.test(p.source)) {
-    const source = element('a', 'Lihat sumber');
-    source.href = p.source;
-    source.target = '_blank';
-    source.rel = 'noopener';
-    const value = element('dd', '');
-    value.append(source);
-    facts.append(element('dt', 'Sumber'), value);
-  }
   if (entry.key === 'admin' && window.turf && registry.river.status === 'loaded') {
-    fact('Fitur aliran yang bersinggungan', entries.filter(e => ['river','canal'].includes(e.key) && turf.booleanIntersects(e.feature, entry.feature)).length);
+    const bounds = entry.layer.getBounds();
+    const count = entries.filter(e => e.key === 'river' && bounds.intersects(e.layer.getBounds()) && turf.booleanIntersects(e.feature, entry.feature)).length;
+    fact('Segmen sungai yang melintas', count);
   }
   byId('external').href = 'https://www.google.com/maps?q=' + encodeURIComponent(selectedCoordinate);
   byId('copy').textContent = 'Salin Koordinat';
@@ -410,7 +382,7 @@ function selectEntry(entry, clicked, fly = true) {
   updateLift();
   byId('close').focus({ preventScroll: true });
   if (fly) camera(entry);
-  if (['river','canal','admin'].includes(entry.key)) enrich(entry);
+  enrich(entry);
   saveState();
 }
 
@@ -432,7 +404,6 @@ function updateLift() {
 new ResizeObserver(updateLift).observe(byId('sheet'));
 mobile.addEventListener('change', () => {
   updateLift();
-  entries.filter(entry => entry.point).forEach(paint);
 });
 byId('fit').onclick = () => camera(selected);
 byId('close').onclick = () => closeSheet();
@@ -519,14 +490,19 @@ map.on('click', () => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!byId('suggestions').hidden) closeResults();
-  else if (!byId('tray').hidden) { togglePanel('base-menu','tray',false); byId('base-menu').focus(); }
+  if (!byId('tray').hidden) { togglePanel('base-menu','tray',false); byId('base-menu').focus(); }
+  else if (!byId('suggestions').hidden) closeResults();
   else if (!byId('drawer').hidden) { togglePanel('menu','drawer',false); byId('menu').focus(); }
   else if (selected) closeSheet();
 });
 byId('plus').onclick = () => map.zoomIn();
 byId('minus').onclick = () => map.zoomOut();
 byId('reset').onclick = () => { closeSheet(false); closeResults(); map.stop().setView(home, 10, { animate: !reduced.matches }); };
+byId('guide-reset').onclick = () => {
+  togglePanel('menu', 'drawer', false);
+  byId('reset').click();
+  byId('menu').focus();
+};
 byId('locate').onclick = () => map.locate({ setView: false });
 let locationMarker;
 map.on('locationfound', e => {

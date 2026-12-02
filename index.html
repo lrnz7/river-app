@@ -7,26 +7,37 @@
   <title>RiverApp · Peta sungai Jabodetabekjur</title>
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://unpkg.com">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip" href="#search">Langsung ke pencarian</a>
+  <button class="skip" type="button">Langsung ke pencarian</button>
   <main>
     <h1 class="sr">RiverApp · Peta sungai Jabodetabekjur</h1>
     <div id="map" role="region" aria-label="Peta Jabodetabekjur" data-river-source="data/jabodetabek_rivers.geojson"></div>
     <header>
       <div class="search-area">
         <form role="search">
-          <button id="menu" type="button" aria-label="Legenda dan lapisan" aria-expanded="false" aria-controls="drawer">☰</button>
-          <input id="search" name="q" type="search" aria-label="Cari sungai, kanal, bendung, rel, atau wilayah" placeholder="Cari sungai, bendung, atau wilayah…" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="results" autocomplete="off">
+          <button id="menu" type="button" aria-label="Tentang dan kunci simbologi" aria-expanded="false" aria-controls="drawer">☰</button>
+          <input id="search" name="q" type="search" aria-label="Cari sungai atau wilayah Jabodetabek" placeholder="Cari sungai atau wilayah Jabodetabek..." role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="results" autocomplete="off">
           <button id="clear" type="button" hidden aria-label="Hapus pencarian">×</button>
         </form>
         <div id="suggestions" hidden><div id="results" role="listbox" aria-label="Hasil pencarian"></div><p id="search-status" role="status"></p></div>
       </div>
       <nav id="filters" aria-label="Filter lapisan"></nav>
     </header>
-    <aside id="drawer" hidden aria-labelledby="legend-title"><h2 id="legend-title">Legenda peta</h2><div id="legend"></div></aside>
+    <aside id="drawer" hidden aria-labelledby="legend-title">
+      <h2 id="legend-title">Tentang &amp; Kunci Simbologi</h2>
+      <p>RiverApp Jabodetabek memetakan segmen sungai dan batas kabupaten/kota.</p>
+      <ul id="legend">
+        <li><i class="symbol" aria-hidden="true"></i>Sungai utama (≥ 30 km)</li>
+        <li><i class="symbol tributary" aria-hidden="true"></i>Anak sungai (&lt; 30 km)</li>
+        <li><i class="symbol selected" aria-hidden="true"></i>Objek terpilih</li>
+        <li><i class="symbol admin" aria-hidden="true"></i>Batas kabupaten/kota</li>
+      </ul>
+      <button id="guide-reset">Reset tampilan Jabodetabek</button>
+    </aside>
     <aside id="sheet" aria-labelledby="feature-name" hidden>
       <button id="close" aria-label="Tutup informasi">×</button><span id="category"></span>
       <h2 id="feature-name"></h2><dl id="facts"></dl>
@@ -37,8 +48,8 @@
     <div id="map-controls"><nav id="navigation" aria-label="Navigasi peta"><button id="locate" aria-label="Lokasi Saya" title="Lokasi Saya">◎</button><button id="reset" aria-label="Reset Jabodetabek" title="Reset Jabodetabek">⌂</button><button id="plus" aria-label="Perbesar">+</button><button id="minus" aria-label="Perkecil">−</button></nav><div id="metric-scale"></div></div>
     <output id="notice" role="status"></output>
   </main>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js" crossorigin="anonymous" integrity="sha384-82q0nm29xZzIo5BMtDYnh2/NxeO6FoaK1S/0nF84w3cEsqbBfun3JdMyDVYWfVY5"></script>
   <script src="main.js"></script>
 </body>
 </html>
