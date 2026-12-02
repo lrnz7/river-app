@@ -11,7 +11,7 @@ const map = L.map('map', {
   zoomControl: false, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
   minZoom: 3, maxZoom: 19, zoomAnimation: !reduced.matches
 }).setView(validView ? view.slice(0, 2) : home, validView ? view[2] : 10);
-L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);
+byId('metric-scale').append(L.control.scale({ position: 'bottomright', imperial: false }).addTo(map).getContainer());
 map.attributionControl.setPrefix(false);
 map.attributionControl.addAttribution('<a href="https://www.openstreetmap.org/copyright">Data © OpenStreetMap</a>');
 
@@ -23,15 +23,16 @@ function element(tag, text) {
 
 const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const tile = '/MapServer/tile/{z}/{y}/{x}';
-function grayCanvas(label, shade) {
-  const prefix = esri + 'Canvas/World_' + shade + '_Gray_';
-  return { label, urls: [prefix + 'Base' + tile, prefix + 'Reference' + tile],
-    attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ', maxNativeZoom: 16 };
+const paneFor = { admin: 'boundaryPane', rail: 'railPane', river: 'riverPane', canal: 'riverPane', node: 'nodePane', join: 'nodePane' };
+for (const [name, z] of Object.entries({ boundaryPane: 350, railPane: 380, riverCasingPane: 400, riverPane: 410, nodePane: 450, labelsOverlayPane: 620 })) {
+  map.createPane(name).style.zIndex = z;
 }
+map.getPane('labelsOverlayPane').style.pointerEvents = 'none';
+map.getPane('riverCasingPane').style.pointerEvents = 'none';
 const bases = {
-  light: grayCanvas('Peta Bersih', 'Light'),
-  satellite: { label: 'Satelit', urls: [esri + 'World_Imagery' + tile], attribution: 'Esri, Maxar, Earthstar Geographics' },
-  dark: grayCanvas('Mode Gelap', 'Dark'),
+  light: { label: 'Peta Bersih', urls: [esri + 'World_Topo_Map' + tile], className: 'tile-basemap-topo', attribution: 'Tiles © Esri and contributors' },
+  satellite: { label: 'Satelit', urls: [esri + 'World_Imagery' + tile, esri + 'Reference/World_Boundaries_and_Places' + tile], attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
+  dark: { label: 'Mode Gelap', urls: [esri + 'World_Street_Map' + tile], className: 'tile-basemap-dark', attribution: 'Tiles © Esri and contributors' },
   backup: { label: 'OpenStreetMap', urls: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
     attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' }
 };
@@ -45,6 +46,7 @@ byId('bases').addEventListener('pointerleave', () => {
 });
 let ready = false;
 let requestedBase;
+let activeBase;
 let tiles;
 let selected;
 let preview;
@@ -62,17 +64,27 @@ function thumbnail(button, key) {
   const { label, urls } = bases[key];
   button.replaceChildren(element('span', label));
   const sample = { z: 11, x: 1632, y: 1059 };
-  button.style.backgroundImage = urls.slice().reverse().map(source => 'url("' + L.Util.template(source, sample) + '")').join(', ');
+  for (const source of urls) {
+    const image = new Image(68, 64);
+    image.alt = '';
+    image.className = bases[key].className || '';
+    image.src = L.Util.template(source, sample);
+    button.insertBefore(image, button.lastChild);
+  }
 }
 
 function setBase(key, fallback = false) {
+  activeBase = key;
+  document.documentElement.dataset.theme = key === 'dark' ? 'dark' : 'light';
+  entries.forEach(paint);
+  renderControls();
   if (!fallback) requestedBase = key;
   if (tiles) map.removeLayer(tiles);
   const { label, urls, attribution, maxNativeZoom = 19 } = bases[key];
   const group = L.layerGroup();
   tiles = group;
   urls.forEach((url, index) => {
-    const layer = L.tileLayer(url, { attribution: index === 0 ? attribution : '', maxZoom: 19, maxNativeZoom, zIndex: index + 1 });
+    const layer = L.tileLayer(url, { pane: index ? 'labelsOverlayPane' : 'tilePane', className: bases[key].className || '', attribution: index === 0 ? attribution : '', maxZoom: 19, maxNativeZoom, zIndex: index + 1 });
     layer.once('tileerror', () => {
       if (tiles !== group) return;
       if (key === 'backup') {
@@ -115,12 +127,11 @@ byId('base-menu').onclick = event => {
 const registry = {};
 const entries = [];
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
-for (const [key, label, color, weight, z] of [
-  ['river', 'Alur sungai', '#087f8c', 3.5, 425], ['canal', 'Kanal', '#376599', 2, 424],
-  ['rail', 'Rel kereta', '#9b6215', 1.7, 410], ['node', 'Bendung & pos', '#ae3434', 3, 450],
-  ['join', 'Pertemuan sungai', '#15624f', 3, 451], ['admin', 'Batas wilayah', '#576766', 1.2, 400]
+for (const [key, label, color, weight] of [
+  ['river', 'Alur sungai', '#087f8c', 3.5], ['canal', 'Kanal', '#376599', 2],
+  ['rail', 'Rel kereta', '#9b6215', 1.7], ['node', 'Bendung & pos', '#ae3434', 3],
+  ['join', 'Pertemuan sungai', '#15624f', 3], ['admin', 'Batas wilayah', '#576766', 1.2]
 ]) {
-  map.createPane(key).style.zIndex = z;
   const active = params.has('layers') ? params.get('layers').split(',').includes(key) : ['river','canal','node','join'].includes(key);
   const group = L.layerGroup();
   if (active) group.addTo(map);
@@ -141,7 +152,7 @@ function renderControls() {
     item.chip.replaceChildren(element('span', label));
     const symbol = element('i', '');
     symbol.className = 'symbol ' + item.key;
-    symbol.style.setProperty('--color', item.color);
+    symbol.style.setProperty('--color', vectorColor(item));
     item.legend.replaceChildren(symbol, label);
     for (const button of [item.chip, item.legend]) {
       button.disabled = item.status === 'loading' || (!failed && !item.count);
@@ -179,16 +190,34 @@ function saveState() {
 setBase(['light','dark','satellite'].includes(params.get('base')) ? params.get('base') : 'light');
 map.on('moveend', saveState);
 
+function vectorColor(item) {
+  const contrast = activeBase === 'satellite' || activeBase === 'dark';
+  if (item.key === 'river') return contrast ? '#38bdf8' : '#0284c7';
+  if (contrast && item.key === 'rail') return '#f6bb63';
+  if (contrast && item.key === 'admin') return '#cbd5e1';
+  return item.color;
+}
+
+function riverWeight(zoom) {
+  if (zoom <= 10) return 1.6;
+  if (zoom < 12) return 1.6 + 0.8 * Math.min(zoom - 10, 1);
+  if (zoom < 14) return 2.4 + Math.min(zoom - 12, 1);
+  return 3.4 + 1.1 * Math.min(zoom - 14, 1);
+}
+map.on('zoomend', () => entries.filter(entry => entry.casing).forEach(paint));
+
 function paint(entry) {
   if (!entry) return;
   const { key, layer } = entry;
   const item = registry[key];
   const hot = entry === preview;
   const chosen = entry === selected;
-  const color = chosen ? '#bf501c' : hot ? '#005151' : item.color;
-  const delta = hot ? 2.5 : chosen ? 2 : 0;
-  const weight = entry.feature.properties.waterway_type === 'stream' ? 1.5 : item.weight;
+  const color = chosen ? '#bf501c' : hot ? (activeBase === 'light' ? '#005151' : '#a5f3fc') : vectorColor(item);
+  const delta = chosen ? 2.5 : hot ? 1.5 : 0;
+  const weight = entry.casing ? riverWeight(map.getZoom()) : entry.feature.properties.waterway_type === 'stream' ? 1.5 : item.weight;
+  if (entry.casing) entry.casing.setStyle({ weight: weight + delta + 1.8, color: ['dark','satellite'].includes(activeBase) ? '#082f49' : '#f8fafc' });
   layer.setStyle({
+    opacity: ['rail','admin'].includes(key) ? (['dark','satellite'].includes(activeBase) ? 0.92 : 0.7) : 1,
     color: entry.point ? (key === 'join' ? color : '#fff') : color, fillColor: color, fillOpacity: entry.point ? (key === 'join' ? 0.28 : 1) : chosen ? 0.16 : 0.035,
     weight: weight + delta, dashArray: key === 'rail' ? '6 4' : key === 'admin' ? '5 5' : null
   });
@@ -224,12 +253,17 @@ async function loadDataset(dataset) {
       const key = dataset.classify(p);
       const point = feature.geometry.type === 'Point';
       const layer = L.GeoJSON.geometryToLayer(feature, {
-        pane: key, bubblingMouseEvents: false, className: key === 'river' || key === 'canal' ? 'hydro' : '',
-        pointToLayer: (_, ll) => L.circleMarker(ll, { pane: key, bubblingMouseEvents: false })
+        pane: paneFor[key], bubblingMouseEvents: false, className: key === 'river' || key === 'canal' ? 'hydro' : '',
+        pointToLayer: (_, ll) => L.circleMarker(ll, { pane: paneFor[key], bubblingMouseEvents: false })
       });
       const id = key + '-' + (p.id ?? p.osm_id ?? p.OBJECTID ?? index);
       const name = p.name || p.NAMOBJ || registry[key].label + ' ' + (p.osm_id ?? index + 1);
       const entry = { id, key, feature, name, point, layer };
+      if (key === 'river') {
+        entry.casing = L.polyline(layer.getLatLngs(), { pane: 'riverCasingPane', interactive: false });
+        layer.on('add', () => entry.casing.addTo(map));
+        layer.on('remove', () => entry.casing.remove());
+      }
       layer.bindTooltip(element('span', name), { sticky: true });
       layer.on('mouseover', () => setPreview(entry));
       layer.on('mouseout', () => setPreview(null));
