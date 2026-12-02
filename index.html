@@ -1,89 +1,44 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#edf2ef" />
-  <title>Peta Sungai Jabodetabekjur | RiverApp</title>
-  <link rel="icon" href="data:," />
-
-  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="icon" href="data:," />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>RiverApp · Peta sungai Jabodetabekjur</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="map-workspace" aria-label="Peta jaringan sungai Jabodetabekjur">
-    <div id="map" data-river-source="data/jabodetabek_rivers.geojson" aria-label="Peta interaktif sungai dan wilayah administratif"></div>
-
-    <header class="map-header">
-      <a class="brand" href="./" aria-label="RiverApp, peta sungai Jabodetabekjur">
-        <span class="brand-copy">
-          <strong>RIVER<span>APP</span></strong>
-          <small>JARINGAN SUNGAI / JABODETABEKJUR</small>
-        </span>
-      </a>
-
-      <form class="search-container" role="search" onsubmit="return false">
-        <label class="sr-only" for="search">Cari nama sungai</label>
-        <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7" />
-          <path d="m12.5 12.5 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-        </svg>
-        <input type="search" id="search" placeholder="Cari nama sungai" autocomplete="off" />
-        <button id="search-btn" type="button">Cari</button>
-      </form>
-    </header>
-
-    <aside class="map-tools" aria-label="Kontrol peta">
-      <section class="tool-section layer-section" aria-labelledby="layers-title">
-        <div class="section-heading">
-          <span class="section-index">01</span>
-          <h2 id="layers-title">Layer peta</h2>
-        </div>
-        <label class="layer-option" for="toggle-river">
-          <span class="layer-symbol river-symbol" aria-hidden="true"></span>
-          <span class="layer-label">Jaringan sungai</span>
-          <input type="checkbox" id="toggle-river" checked />
-          <span class="switch" aria-hidden="true"></span>
-        </label>
-        <label class="layer-option" for="toggle-admin">
-          <span class="layer-symbol boundary-symbol" aria-hidden="true"></span>
-          <span class="layer-label">Batas kabupaten/kota</span>
-          <input type="checkbox" id="toggle-admin" />
-          <span class="switch" aria-hidden="true"></span>
-        </label>
-        <p class="layer-count" role="status" aria-live="polite"><span id="river-indicator" class="live-dot is-loading" aria-hidden="true"></span><span id="river-status">Memuat data hidrologi...</span></p>
-      </section>
-
-      <section class="tool-section legend-section" aria-labelledby="legend-title">
-        <div class="section-heading">
-          <span class="section-index">02</span>
-          <h2 id="legend-title">Legenda</h2>
-        </div>
-        <div class="legend-row"><span class="legend-line" aria-hidden="true"></span><span>Alur sungai</span></div>
-        <div class="legend-row"><span class="legend-line canal-line" aria-hidden="true"></span><span>Kanal</span></div>
-        <div class="legend-row"><span class="legend-line rail-line" aria-hidden="true"></span><span>Rel KRL</span></div>
-        <div class="legend-row"><span class="legend-point" aria-hidden="true"></span><span>Pintu air / bendung</span></div>
-        <div class="legend-row"><span class="legend-point confluence-point" aria-hidden="true"></span><span>Confluence</span></div>
-        <div class="legend-row"><span class="legend-line selected-line" aria-hidden="true"></span><span>Sungai terpilih</span></div>
-        <div class="legend-row"><span class="legend-boundary" aria-hidden="true"></span><span>Batas administratif</span></div>
-      </section>
-    </aside>
-
-    <aside id="detail-panel" class="detail-panel hidden" aria-hidden="true" aria-label="Informasi fitur terpilih" aria-live="polite">
-      <div class="detail-topline"><span class="detail-kicker">INFORMASI FITUR</span>
-        <button id="close-panel" type="button" aria-label="Tutup informasi" title="Tutup informasi">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
-        </button>
+  <a class="skip" href="#search">Langsung ke pencarian</a>
+  <main>
+    <h1 class="sr">RiverApp · Peta sungai Jabodetabekjur</h1>
+    <div id="map" role="region" aria-label="Peta Jabodetabekjur" data-river-source="data/jabodetabek_rivers.geojson"></div>
+    <header>
+      <div class="search-area">
+        <form role="search">
+          <button id="menu" type="button" aria-label="Legenda dan lapisan" aria-expanded="false" aria-controls="drawer">☰</button>
+          <input id="search" name="q" type="search" aria-label="Cari sungai, kanal, bendung, rel, atau wilayah" placeholder="Cari sungai, bendung, atau wilayah…" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="results" autocomplete="off">
+          <button id="clear" type="button" hidden aria-label="Hapus pencarian">×</button>
+        </form>
+        <div id="suggestions" hidden><div id="results" role="listbox" aria-label="Hasil pencarian"></div><p id="search-status" role="status"></p></div>
       </div>
-      <div id="detail-content"></div>
+      <nav id="filters" aria-label="Filter lapisan"></nav>
+    </header>
+    <aside id="drawer" hidden aria-labelledby="legend-title"><h2 id="legend-title">Legenda peta</h2><div id="legend"></div></aside>
+    <aside id="sheet" aria-labelledby="feature-name" hidden>
+      <button id="close" aria-label="Tutup informasi">×</button><span id="category"></span>
+      <h2 id="feature-name"></h2><dl id="facts"></dl>
+      <div class="actions"><button id="fit">Zoom ke Objek</button><button id="copy">Salin Koordinat</button><a id="external" target="_blank" rel="noopener">Buka di Google Maps ↗</a></div>
+      <div id="wiki"></div>
     </aside>
-
-    <div class="map-attribution">DATA HIDROGRAFI <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OPENSTREETMAP CONTRIBUTORS &middot; ODbL</a></div>
+    <div id="bases"><button id="base-menu" aria-controls="tray" aria-expanded="false">Peta dasar</button><div id="tray" hidden></div></div>
+    <nav id="navigation" aria-label="Navigasi peta"><button id="locate" aria-label="Lokasi Saya" title="Lokasi Saya">◎</button><button id="reset" aria-label="Reset Jabodetabek" title="Reset Jabodetabek">⌂</button><button id="plus" aria-label="Perbesar">+</button><button id="minus" aria-label="Perkecil">−</button></nav>
+    <output id="notice" role="status"></output>
   </main>
-
-  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
   <script src="main.js"></script>
 </body>
 </html>
