@@ -1,25 +1,32 @@
-// ==================== main.js — RiverApp (final fix) ====================
-
-// Basic map init
+// RiverApp map setup.
 const map = L.map('map', { zoomControl: false }).setView([-6.4, 106.8], 10);
 
-// Add OSM tiles
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap contributors',
-  maxZoom: 19
-}).addTo(map);
+const baseLayers = {
+  OpenStreetMap: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+  }),
+  'Dark Mode': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 16
+  })
+};
+baseLayers.OpenStreetMap.addTo(map);
 
 // Move zoom control bottom-right
 L.control.zoom({ position: 'bottomright' }).addTo(map);
+const layerControl = L.control.layers(baseLayers, {}, { position: 'topright', collapsed: true }).addTo(map);
 
 // Custom panes
 map.createPane('adminPane');
-map.getPane('adminPane').style.zIndex = 350;
+map.getPane('adminPane').style.zIndex = 400;
 map.getPane('adminPane').style.pointerEvents = 'auto';
 
+map.createPane('railPane');
+map.getPane('railPane').style.zIndex = 410;
 map.createPane('riverPane');
-map.getPane('riverPane').style.zIndex = 400;
+map.getPane('riverPane').style.zIndex = 420;
 map.getPane('riverPane').style.pointerEvents = 'auto';
+map.createPane('infraPane');
+map.getPane('infraPane').style.zIndex = 450;
 
 // Global layers & states
 let riverLayer = null;
@@ -27,6 +34,18 @@ let adminLayer = null;
 let adminOverlayLayer = null;
 let selectedRiverLayer = null;
 let selectedAdminLayer = null;
+let railLayer = null;
+let infraLayer = null;
+
+// Keep the compact sidebar toggles and Leaflet's native layer chooser in sync.
+map.on('overlayadd', event => {
+  if (event.name === 'Sungai') document.getElementById('toggle-river').checked = true;
+  if (event.name === 'Batas wilayah') document.getElementById('toggle-admin').checked = true;
+});
+map.on('overlayremove', event => {
+  if (event.name === 'Sungai') document.getElementById('toggle-river').checked = false;
+  if (event.name === 'Batas wilayah') document.getElementById('toggle-admin').checked = false;
+});
 
 const wikiCache = JSON.parse(localStorage.getItem('wikiCache') || '{}');
 const riverPrefixes = ['Sungai_', 'Kali_', ''];
@@ -40,23 +59,43 @@ function normalizeTitle(name) {
 
 // ----------------- RIVER STYLE & LOAD -----------------
 function riverStyle(feature) {
+  const waterwayType = feature.properties?.waterway_type || feature.properties?.waterway;
+  const weights = { river: 3.5, canal: 2.5, stream: 1.2 };
   return {
-    color: '#1e88ff',
-    weight: 2,
-    opacity: 0.95
+    color: '#087f8c',
+    weight: weights[waterwayType] || 3.5,
+    opacity: 0.92,
+    lineCap: 'round',
+    lineJoin: 'round',
+    className: 'river-network-line'
   };
 }
 
-fetch('river.geojson')
-  .then(r => r.json())
+const riverDataUrl = document.getElementById('map').dataset.riverSource;
+fetch(riverDataUrl)
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
   .then(data => {
     riverLayer = L.geoJSON(data, {
       style: riverStyle,
       onEachFeature: onEachRiverFeature,
       pane: 'riverPane'
     }).addTo(map);
+    // The count reflects loaded GeoJSON features so users can see when the river layer is ready.
+    const featureCount = data.features?.length ?? 0;
+    const riverStatus = document.getElementById('river-status');
+    const riverIndicator = document.getElementById('river-indicator');
+    riverStatus.textContent = featureCount
+      ? `${featureCount} fitur sungai dan kanal dimuat`
+      : 'Tidak ada fitur sungai atau kanal dalam data';
+    riverIndicator.classList.remove('is-loading');
+    if (!featureCount) riverIndicator.classList.add('is-error');
+    layerControl.addOverlay(riverLayer, 'Sungai');
   })
-  .catch(err => console.error('Gagal load river.geojson:', err));
+  .catch(err => {
+    document.getElementById('river-status').textContent = 'Gagal memuat data hidrologi';
+    document.getElementById('river-indicator').classList.add('is-error');
+    console.error(`Gagal memuat ${riverDataUrl}:`, err);
+  });
 
 // per-feature river events
 function onEachRiverFeature(feature, layer) {
@@ -65,17 +104,13 @@ function onEachRiverFeature(feature, layer) {
 
   layer.on('mouseover', () => {
     layer.bindTooltip(name, { direction: 'center', className: 'river-hover-tooltip' }).openTooltip();
-    layer.setStyle({ weight: 4 });
+    layer.setStyle({ weight: 6, color: '#00f5d4' });
     layer.bringToFront();
   });
 
   layer.on('mouseout', () => {
-    layer.closeTooltip();
-    if (selectedRiverLayer !== layer) {
-      riverLayer.resetStyle(layer);
-    } else {
-      layer.setStyle({ color: 'crimson', weight: 4 });
-    }
+    // Leaflet removes the transient hover tooltip when the pointer leaves the feature.
+    riverLayer.resetStyle(layer);
   });
 
   layer.on('click', async (e) => {
@@ -93,7 +128,7 @@ function highlightRiver(layer) {
     riverLayer.resetStyle(selectedRiverLayer);
   }
   selectedRiverLayer = layer;
-  layer.setStyle({ color: 'crimson', weight: 4 });
+  layer.setStyle({ color: '#d65b37', weight: 4 });
   layer.bringToFront();
 
   const bounds = layer.getBounds();
@@ -106,23 +141,61 @@ function highlightRiver(layer) {
 // ----------------- ADMIN STYLE & LOAD -----------------
 function adminBaseStyle() {
   return {
-    color: 'rgba(34,34,34,0.55)',
+    color: '#64748b',
     weight: 1.2,
-    opacity: 0.9,
-    fillOpacity: 0
+    opacity: 0.6,
+    fillOpacity: 0.03,
+    dashArray: '8, 4, 2, 4'
   };
 }
 
 fetch('IDN_adm_2_kabkota.json')
-  .then(r => r.json())
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
   .then(data => {
     adminLayer = L.geoJSON(data, {
       style: adminBaseStyle,
       onEachFeature: onEachAdminFeature,
       pane: 'adminPane'
     });
+    layerControl.addOverlay(adminLayer, 'Batas wilayah');
+    updateAdminLabels();
   })
   .catch(err => console.error('Gagal load admin geojson:', err));
+
+fetch('data/rail_lines.geojson')
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(data => {
+    railLayer = L.geoJSON(data, {
+      pane: 'railPane',
+      style: { color: '#94a3b8', weight: 1.5, opacity: 0.85, dashArray: '5, 5' }
+    });
+    layerControl.addOverlay(railLayer, 'Rel KRL Jabodetabek');
+  })
+  .catch(err => console.error('Gagal memuat jalur rel:', err));
+
+fetch('data/water_nodes.geojson')
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(data => {
+    const waterNodeIcon = feature => {
+      const isConfluence = feature.properties.category === 'Confluence';
+      return L.divIcon({
+        className: `water-node-icon ${isConfluence ? 'is-confluence' : 'is-control'}`,
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+      });
+    };
+    infraLayer = L.geoJSON(data, {
+      pane: 'infraPane',
+      pointToLayer: (feature, latlng) => L.marker(latlng, { icon: waterNodeIcon(feature) }),
+      onEachFeature: (feature, layer) => {
+        const p = feature.properties;
+        layer.bindPopup(`<section class="water-node-popup"><strong>${p.name}</strong><dl><dt>Kategori</dt><dd>${p.category}</dd><dt>Sungai terkait</dt><dd>${p.related_river}</dd><dt>Peran hidrologis</dt><dd>${p.hydrologic_role}</dd></dl></section>`);
+      }
+    });
+    layerControl.addOverlay(infraLayer, 'Titik infrastruktur air');
+    infraLayer.addTo(map);
+  })
+  .catch(err => console.error('Gagal memuat titik infrastruktur:', err));
 
 function onEachAdminFeature(feature, layer) {
   const props = feature.properties || {};
@@ -131,13 +204,11 @@ function onEachAdminFeature(feature, layer) {
   layer.adminName = adminName;
 
   layer.on('mouseover', () => {
-    layer.bindTooltip(adminName, { direction: 'center', className: 'admin-hover-tooltip' }).openTooltip();
     layer.setStyle({ weight: 2, color: 'rgba(34,34,34,0.85)' });
     layer.bringToFront();
   });
 
   layer.on('mouseout', () => {
-    layer.closeTooltip();
     if (selectedAdminLayer !== layer) {
       adminLayer.resetStyle(layer);
     } else {
@@ -150,6 +221,19 @@ function onEachAdminFeature(feature, layer) {
     selectAdminArea(layer, feature);
   });
 }
+
+function updateAdminLabels() {
+  if (!adminLayer) return;
+  adminLayer.eachLayer(layer => {
+    if (map.getZoom() >= 11 && !layer.getTooltip()) {
+      layer.bindTooltip(layer.adminName, { permanent: true, direction: 'center', className: 'admin-hover-tooltip' }).openTooltip();
+    } else if (map.getZoom() < 11 && layer.getTooltip()) {
+      layer.unbindTooltip();
+    }
+  });
+}
+map.on('zoomend', updateAdminLabels);
+map.on('overlayadd', e => { if (e.layer === adminLayer) updateAdminLabels(); });
 
 // select polygon
 async function selectAdminArea(layer, feature) {
@@ -253,9 +337,9 @@ async function getWikiSummaryForRiver(name) {
   let content;
   if (data?.extract) {
     const link = data.content_urls?.desktop?.page || '#';
-    content = `<div>${data.extract}</div><div style="margin-top:8px"><a href="${link}" target="_blank">Baca selengkapnya di Wikipedia</a></div>`;
+    content = `<p>${data.extract}</p><a href="${link}" target="_blank" rel="noopener">Baca selengkapnya di Wikipedia</a>`;
   } else {
-    content = `<div>Deskripsi tidak ditemukan untuk "${name}".</div>`;
+    content = `<p>Deskripsi tidak ditemukan untuk "${name}".</p>`;
   }
 
   wikiCache[`river_${base}`] = content;
@@ -284,9 +368,9 @@ async function getWikiSummaryForAdmin(name) {
   let content;
   if (data?.extract) {
     const link = data.content_urls?.desktop?.page || '#';
-    content = `<div>${data.extract}</div><div style="margin-top:8px"><a href="${link}" target="_blank">Baca selengkapnya di Wikipedia</a></div>`;
+    content = `<p>${data.extract}</p><a href="${link}" target="_blank" rel="noopener">Baca selengkapnya di Wikipedia</a>`;
   } else {
-    content = `<div>Deskripsi tidak ditemukan untuk "${name}".</div>`;
+    content = `<p>Deskripsi tidak ditemukan untuk "${name}".</p>`;
   }
 
   wikiCache[`admin_${base}`] = content;
@@ -301,7 +385,7 @@ const closePanelBtn = document.getElementById('close-panel');
 closePanelBtn.addEventListener('click', hideDetailPanel);
 
 function showDetailPanel({ title, body }) {
-  detailContent.innerHTML = `<div class="title">${title}</div><div>${body}</div>`;
+  detailContent.innerHTML = `<h2 class="title">${title}</h2><div class="detail-body">${body}</div>`;
   detailPanel.classList.remove('hidden');
   detailPanel.setAttribute('aria-hidden', 'false');
 }
@@ -323,6 +407,9 @@ function hideDetailPanel() {
   }
 }
 map.on('click', hideDetailPanel);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !detailPanel.classList.contains('hidden')) hideDetailPanel();
+});
 
 // ----------------- TOGGLE ADMIN LAYER -----------------
 const toggleAdmin = document.getElementById('toggle-admin');
@@ -342,6 +429,17 @@ toggleAdmin.addEventListener('change', (e) => {
       map.removeLayer(adminOverlayLayer);
       adminOverlayLayer = null;
     }
+  }
+});
+
+// Keep the checkbox and Leaflet layer in sync; hiding a selected river also clears its detail state.
+const toggleRiver = document.getElementById('toggle-river');
+toggleRiver.addEventListener('change', (e) => {
+  if (e.target.checked) {
+    if (riverLayer && !map.hasLayer(riverLayer)) map.addLayer(riverLayer);
+  } else {
+    if (selectedRiverLayer) hideDetailPanel();
+    if (riverLayer && map.hasLayer(riverLayer)) map.removeLayer(riverLayer);
   }
 });
 
