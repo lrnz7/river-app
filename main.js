@@ -27,12 +27,19 @@ const paneFor = { admin: 'boundaryPane', rail: 'railPane', river: 'riverPane', c
 for (const [name, z] of Object.entries({ boundaryPane: 350, railPane: 380, riverCasingPane: 400, riverPane: 410, nodePane: 450, labelsOverlayPane: 620 })) {
   map.createPane(name).style.zIndex = z;
 }
+map.getPane('labelsOverlayPane').style.opacity = '0.78';
 map.getPane('labelsOverlayPane').style.pointerEvents = 'none';
 map.getPane('riverCasingPane').style.pointerEvents = 'none';
+const riverPalettes = {
+  light: { stroke: '#4a89dc', opacity: 0.85, casing: 'rgba(255, 255, 255, 0.35)' },
+  satellite: { stroke: '#5b9bd5', opacity: 0.88, casing: 'rgba(10, 15, 25, 0.45)' },
+  dark: { stroke: '#4682b4', opacity: 0.88, casing: 'rgba(15, 23, 42, 0.5)' }
+};
+
 const bases = {
   light: { label: 'Peta Bersih', urls: [esri + 'World_Topo_Map' + tile], className: 'tile-basemap-topo', attribution: 'Tiles © Esri and contributors' },
   satellite: { label: 'Satelit', urls: [esri + 'World_Imagery' + tile, esri + 'Reference/World_Boundaries_and_Places' + tile], attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
-  dark: { label: 'Mode Gelap', urls: [esri + 'World_Street_Map' + tile], className: 'tile-basemap-dark', attribution: 'Tiles © Esri and contributors' },
+  dark: { label: 'Mode Gelap', urls: [esri + 'World_Topo_Map' + tile], className: 'tile-basemap-dark', attribution: 'Tiles © Esri and contributors' },
   backup: { label: 'OpenStreetMap', urls: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
     attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' }
 };
@@ -192,15 +199,15 @@ map.on('moveend', saveState);
 
 function vectorColor(item) {
   const contrast = activeBase === 'satellite' || activeBase === 'dark';
-  if (item.key === 'river') return contrast ? '#38bdf8' : '#0284c7';
+  if (item.key === 'river') return (riverPalettes[activeBase] || riverPalettes.light).stroke;
   if (contrast && item.key === 'rail') return '#f6bb63';
   if (contrast && item.key === 'admin') return '#cbd5e1';
   return item.color;
 }
 
 function riverWeight(zoom) {
-  if (zoom <= 10) return 1.6;
-  if (zoom < 12) return 1.6 + 0.8 * Math.min(zoom - 10, 1);
+  if (zoom <= 10) return 1.8;
+  if (zoom < 12) return 1.8 + 0.6 * Math.min(zoom - 10, 1);
   if (zoom < 14) return 2.4 + Math.min(zoom - 12, 1);
   return 3.4 + 1.1 * Math.min(zoom - 14, 1);
 }
@@ -214,8 +221,24 @@ function paint(entry) {
   const chosen = entry === selected;
   const color = chosen ? '#bf501c' : hot ? (activeBase === 'light' ? '#005151' : '#a5f3fc') : vectorColor(item);
   const delta = chosen ? 2.5 : hot ? 1.5 : 0;
-  const weight = entry.casing ? riverWeight(map.getZoom()) : entry.feature.properties.waterway_type === 'stream' ? 1.5 : item.weight;
-  if (entry.casing) entry.casing.setStyle({ weight: weight + delta + 1.8, color: ['dark','satellite'].includes(activeBase) ? '#082f49' : '#f8fafc' });
+  if (entry.casing) {
+    const zoom = map.getZoom();
+    const palette = riverPalettes[activeBase] || riverPalettes.light;
+    const mainStem = entry.feature.properties.length_km >= 30;
+    const weight = riverWeight(zoom) * (mainStem ? 1 : 0.72) + delta;
+    const opacity = mainStem ? 0.9 : 0.65;
+    entry.casing.setStyle({
+      weight: weight + 1, color: palette.casing,
+      opacity: palette === riverPalettes.light && zoom < 13 ? 0 : 1
+    });
+    layer.setStyle({
+      weight, color: chosen ? '#d9532f' : palette.stroke,
+      opacity: chosen ? 0.98 : hot ? palette.opacity : opacity
+    });
+    if (hot || chosen) layer.bringToFront();
+    return;
+  }
+  const weight = item.weight;
   layer.setStyle({
     opacity: ['rail','admin'].includes(key) ? (['dark','satellite'].includes(activeBase) ? 0.92 : 0.7) : 1,
     color: entry.point ? (key === 'join' ? color : '#fff') : color, fillColor: color, fillOpacity: entry.point ? (key === 'join' ? 0.28 : 1) : chosen ? 0.16 : 0.035,
