@@ -24,10 +24,10 @@ function element(tag, text) {
 const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const tile = '/MapServer/tile/{z}/{y}/{x}';
 const paneFor = { admin: 'boundaryPane', rail: 'railPane', river: 'riverPane', canal: 'riverPane', node: 'nodePane', join: 'nodePane' };
-for (const [name, z] of Object.entries({ boundaryPane: 350, railPane: 380, riverCasingPane: 400, riverPane: 410, nodePane: 450, labelsOverlayPane: 620 })) {
+for (const [name, z] of Object.entries({ roadsPane: 250, boundaryPane: 350, railPane: 380, riverCasingPane: 400, riverPane: 410, nodePane: 450, labelsOverlayPane: 620 })) {
   map.createPane(name).style.zIndex = z;
 }
-map.getPane('labelsOverlayPane').style.opacity = '0.78';
+map.getPane('roadsPane').style.pointerEvents = 'none';
 map.getPane('labelsOverlayPane').style.pointerEvents = 'none';
 map.getPane('riverCasingPane').style.pointerEvents = 'none';
 const riverPalettes = {
@@ -36,12 +36,11 @@ const riverPalettes = {
   dark: { stroke: '#4682b4', opacity: 0.88, casing: 'rgba(15, 23, 42, 0.5)' }
 };
 
+const roads = 'Reference/World_Transportation';
 const bases = {
-  light: { label: 'Peta Bersih', urls: [esri + 'World_Topo_Map' + tile], className: 'tile-basemap-topo', attribution: 'Tiles © Esri and contributors' },
-  satellite: { label: 'Satelit', urls: [esri + 'World_Imagery' + tile, esri + 'Reference/World_Boundaries_and_Places' + tile], attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
-  dark: { label: 'Mode Gelap', urls: [esri + 'World_Topo_Map' + tile], className: 'tile-basemap-dark', attribution: 'Tiles © Esri and contributors' },
-  backup: { label: 'OpenStreetMap', urls: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' }
+  light: { label: 'Peta Bersih', services: ['Canvas/World_Light_Gray_Base', roads, 'Canvas/World_Light_Gray_Reference'], attribution: 'Tiles © Esri and contributors' },
+  satellite: { label: 'Satelit', services: ['World_Imagery', roads, 'Reference/World_Boundaries_and_Places'], roadsOpacity: 0.92, labelOpacity: 0.72, attribution: 'Esri, Maxar, Earthstar Geographics and contributors' },
+  dark: { label: 'Mode Gelap', services: ['Canvas/World_Dark_Gray_Base', roads, 'Canvas/World_Dark_Gray_Reference'], roadsOpacity: 0.85, attribution: 'Tiles © Esri and contributors' }
 };
 byId('bases').addEventListener('pointerenter', event => {
   if (event.pointerType === 'mouse' && matchMedia('(hover: hover)').matches) {
@@ -68,38 +67,32 @@ function announce(message) {
 }
 
 function thumbnail(button, key) {
-  const { label, urls } = bases[key];
-  button.replaceChildren(element('span', label));
-  const sample = { z: 11, x: 1632, y: 1059 };
-  for (const source of urls) {
-    const image = new Image(68, 64);
-    image.alt = '';
-    image.className = bases[key].className || '';
-    image.src = L.Util.template(source, sample);
-    button.insertBefore(image, button.lastChild);
-  }
+  const { label, services } = bases[key];
+  const image = new Image(68, 64);
+  image.alt = '';
+  image.src = L.Util.template(esri + services[0] + tile, { z: 11, x: 1632, y: 1059 });
+  button.replaceChildren(image, element('span', label));
 }
 
-function setBase(key, fallback = false) {
+function setBase(key) {
   activeBase = key;
   document.documentElement.dataset.theme = key === 'dark' ? 'dark' : 'light';
   entries.forEach(paint);
   renderControls();
-  if (!fallback) requestedBase = key;
+  requestedBase = key;
   if (tiles) map.removeLayer(tiles);
-  const { label, urls, attribution, maxNativeZoom = 19 } = bases[key];
+  const { label, services, roadsOpacity = 1, labelOpacity = 1, attribution } = bases[key];
   const group = L.layerGroup();
   tiles = group;
-  urls.forEach((url, index) => {
-    const layer = L.tileLayer(url, { pane: index ? 'labelsOverlayPane' : 'tilePane', className: bases[key].className || '', attribution: index === 0 ? attribution : '', maxZoom: 19, maxNativeZoom, zIndex: index + 1 });
+  const panes = ['tilePane', 'roadsPane', 'labelsOverlayPane'];
+  const opacities = [1, roadsOpacity, labelOpacity];
+  services.forEach((service, index) => {
+    const layer = L.tileLayer(esri + service + tile, {
+      pane: panes[index], opacity: opacities[index], attribution: index === 0 ? attribution : '',
+      maxZoom: 19, maxNativeZoom: service.startsWith('Canvas/') ? 16 : 19
+    });
     layer.once('tileerror', () => {
-      if (tiles !== group) return;
-      if (key === 'backup') {
-        announce('Peta dasar gagal dimuat. Pilih peta dasar lain.');
-        return;
-      }
-      setBase('backup', true);
-      announce('Ubin Esri gagal dimuat. Menggunakan OpenStreetMap.');
+      if (tiles === group) announce('Sebagian ubin gagal dimuat. Pilih peta dasar lain atau coba lagi.');
     });
     group.addLayer(layer);
   });
@@ -170,6 +163,7 @@ function renderControls() {
 }
 
 function switchLayer(key) {
+  closeTooltip();
   const item = registry[key];
   if (item.status === 'error') { loadDataset(item.dataset); return; }
   item.active = !item.active;
@@ -241,15 +235,24 @@ function paint(entry) {
   const weight = item.weight;
   layer.setStyle({
     opacity: ['rail','admin'].includes(key) ? (['dark','satellite'].includes(activeBase) ? 0.92 : 0.7) : 1,
-    color: entry.point ? (key === 'join' ? color : '#fff') : color, fillColor: color, fillOpacity: entry.point ? (key === 'join' ? 0.28 : 1) : chosen ? 0.16 : 0.035,
-    weight: weight + delta, dashArray: key === 'rail' ? '6 4' : key === 'admin' ? '5 5' : null
+    color: entry.point ? '#ffffff' : color, fillColor: color, fillOpacity: entry.point ? 1 : chosen ? 0.16 : hot ? 0.1 : 0.035,
+    weight: entry.point ? 2.5 : weight + delta, dashArray: key === 'rail' ? '6 4' : key === 'admin' ? '5 5' : null
   });
-  if (entry.point) layer.setRadius((key === 'join' ? 8 : 6) + delta);
+  if (entry.point) layer.setRadius((mobile.matches ? 8 : 7) + delta);
   if (hot || chosen) layer.bringToFront();
 }
 
+const hoverTooltip = L.tooltip({ permanent: false, sticky: true, direction: 'top' });
+function closeTooltip() {
+  map.closeTooltip(hoverTooltip);
+  // Leaflet otherwise retains a fading label after the pointer leaves the path.
+  hoverTooltip.getElement()?.remove();
+}
+map.on('movestart', closeTooltip);
+
 function setPreview(entry) {
   const old = preview;
+  if (old !== entry) closeTooltip();
   preview = entry;
   if (old && !registry[old.key].active) old.layer.remove();
   paint(old);
@@ -277,7 +280,7 @@ async function loadDataset(dataset) {
       const point = feature.geometry.type === 'Point';
       const layer = L.GeoJSON.geometryToLayer(feature, {
         pane: paneFor[key], bubblingMouseEvents: false, className: key === 'river' || key === 'canal' ? 'hydro' : '',
-        pointToLayer: (_, ll) => L.circleMarker(ll, { pane: paneFor[key], bubblingMouseEvents: false })
+        pointToLayer: (_, ll) => L.circleMarker(ll, { pane: paneFor[key], className: 'water-pin', bubblingMouseEvents: false })
       });
       const id = key + '-' + (p.id ?? p.osm_id ?? p.OBJECTID ?? index);
       const name = p.name || p.NAMOBJ || registry[key].label + ' ' + (p.osm_id ?? index + 1);
@@ -287,9 +290,16 @@ async function loadDataset(dataset) {
         layer.on('add', () => entry.casing.addTo(map));
         layer.on('remove', () => entry.casing.remove());
       }
-      layer.bindTooltip(element('span', name), { sticky: true });
-      layer.on('mouseover', () => setPreview(entry));
-      layer.on('mouseout', () => setPreview(null));
+      layer.on('mouseover', e => {
+        setPreview(entry);
+        hoverTooltip.setContent(element('span', name)).setLatLng(e.latlng).addTo(map);
+      });
+      layer.on('mousemove', e => {
+        if (preview === entry && map.hasLayer(hoverTooltip)) hoverTooltip.setLatLng(e.latlng);
+      });
+      layer.on('mouseout', () => {
+        if (preview === entry) setPreview(null);
+      });
       layer.on('click', e => selectEntry(entry, e.latlng));
       paint(entry);
       return entry;
@@ -344,6 +354,7 @@ async function enrich(entry) {
 }
 
 function selectEntry(entry, clicked, fly = true) {
+  closeTooltip();
   returnFocus = document.activeElement?.closest('button,input') || byId('search');
   closeResults();
   togglePanel('menu','drawer',false);
@@ -404,6 +415,7 @@ function selectEntry(entry, clicked, fly = true) {
 }
 
 function closeSheet(focus = true) {
+  closeTooltip();
   wikiRequest?.abort();
   const old = selected;
   selected = null;
@@ -418,7 +430,10 @@ function updateLift() {
   document.body.style.setProperty('--lift', (mobile.matches ? byId('sheet').offsetHeight : 0) + 'px');
 }
 new ResizeObserver(updateLift).observe(byId('sheet'));
-mobile.addEventListener('change', updateLift);
+mobile.addEventListener('change', () => {
+  updateLift();
+  entries.filter(entry => entry.point).forEach(paint);
+});
 byId('fit').onclick = () => camera(selected);
 byId('close').onclick = () => closeSheet();
 byId('copy').onclick = async () => {
